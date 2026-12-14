@@ -1,0 +1,75 @@
+name: Build Telegram X 0.29.1.1817
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/boost /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Check out Telegram X v0.29.1.1817 with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: TGX-Android/Telegram-X
+          ref: v0.29.1.1817
+          submodules: recursive
+          lfs: true
+          fetch-depth: 1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install \
+            "platforms;android-37.2" \
+            "build-tools;37.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;3.22.1"
+
+      - name: Configure local.properties
+        run: |
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_SDK_ROOT
+          app.id=com.infinyte.telegramx
+          app.name=Infinyte Telegram X
+          app.disable_signing=true
+          app.experimental=true
+          app.download_url=https://telegram.org/dlx
+          app.sources_url=https://github.com/TGX-Android/Telegram-X
+          tgx.extension=none
+          EOF
+          cat local.properties
+
+      - name: Build arm64 debug APK
+        run: ./gradlew assembleLatestArm64Debug --stacktrace
+
+      - name: Show APK
+        run: |
+          find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+          find app/build/outputs/apk -name '*.apk' -exec sha256sum {} \;
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Infinyte-Telegram-X-0.29.1.1817-arm64-debug
+          path: app/build/outputs/apk/latestArm64/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
