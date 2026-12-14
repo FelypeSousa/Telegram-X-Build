@@ -1,0 +1,68 @@
+name: Build Infinyte Telegram (official design)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-telegram-official.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/boost /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Check out official Telegram Android with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: DrKLO/Telegram
+          ref: master
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Configure local.properties
+        run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          cat local.properties
+          grep -E 'APP_VERSION_NAME|APP_PACKAGE' gradle.properties
+
+      - name: Build official Telegram debug APK (afat)
+        run: ./gradlew :TMessagesProj_App:assembleAfatDebug --stacktrace
+
+      - name: Show APK
+        run: |
+          find TMessagesProj_App/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+          find TMessagesProj_App/build/outputs/apk -name '*.apk' -exec sha256sum {} \;
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Infinyte-Telegram-official-design-debug
+          path: TMessagesProj_App/build/outputs/apk/afat/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
