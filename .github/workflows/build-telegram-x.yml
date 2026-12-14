@@ -3,6 +3,8 @@ name: Build Telegram X 0.29.1.1817
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/build-telegram-x.yml'
   workflow_dispatch:
 
 permissions:
